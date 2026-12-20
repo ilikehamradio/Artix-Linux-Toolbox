@@ -292,11 +292,23 @@ setup() { common_setup; }
   [ "$(cat "$HOME/.config/starship.toml")" = mine ]
 }
 
-@test "session_fixes: GTK_MODULES override and X11 bus address, once" {
-  t task_session_fixes
+@test "session_fixes: GTK_MODULES override, no ~/.xprofile written" {
   t task_session_fixes
   called "flatpak override --user --unset-env=GTK_MODULES"
-  [ "$(grep -c DBUS_SESSION_BUS_ADDRESS "$HOME/.xprofile")" -eq 1 ]
+  [ ! -e "$HOME/.xprofile" ]
+}
+
+@test "session_fixes drops the old session bus line from ~/.xprofile, keeps the rest" {
+  printf 'xset b off\nexport DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus\n' > "$HOME/.xprofile"
+  t task_session_fixes
+  ! grep -q DBUS_SESSION_BUS_ADDRESS "$HOME/.xprofile"
+  grep -qx 'xset b off' "$HOME/.xprofile"
+}
+
+@test "session_fixes removes ~/.xprofile when the bus line was all it held" {
+  echo 'export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus' > "$HOME/.xprofile"
+  t task_session_fixes
+  [ ! -e "$HOME/.xprofile" ]
 }
 
 @test "brave installs Brave Origin from the AUR unless installed" {

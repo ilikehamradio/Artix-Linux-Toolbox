@@ -383,7 +383,16 @@ fake_greetd() {
   t task_plasma_defaults
   called "xdg-mime default org.kde.okular.desktop application/pdf"
   not_called "xdg-mime default org.kde.kate.desktop text/plain"
-  grep -q GTK_USE_PORTAL=1 "$HOME/.config/plasma-workspace/env/gtk-portal.sh"
+}
+
+@test "plasma_defaults: portal file picker set in /etc/environment, old login script goes" {
+  mkdir -p "$HOME/.config/plasma-workspace/env"
+  echo 'export GTK_USE_PORTAL=1' > "$HOME/.config/plasma-workspace/env/gtk-portal.sh"
+  t task_plasma_defaults
+  t task_plasma_defaults
+  [ "$(grep -cx GTK_USE_PORTAL=1 /etc/environment)" -eq 1 ]
+  [ "$(grep -cx GDK_DEBUG=portals /etc/environment)" -eq 1 ]
+  [ ! -e "$HOME/.config/plasma-workspace/env/gtk-portal.sh" ]
 }
 
 @test "plasma_defaults: browser set for KDE, panel pins it, Firefox and Discover launchers go" {
@@ -594,6 +603,14 @@ fake_greetd() {
   called "xdg-mime default org.gnome.Loupe.desktop image/png"
   called "xdg-mime default org.gnome.Papers.desktop application/pdf"
   called "xdg-mime default org.gnome.Nautilus.desktop inode/directory"
+}
+
+@test "gnome_defaults drops Plasma's portal file picker variables, keeps other values" {
+  printf 'GTK_USE_PORTAL=1\nGDK_DEBUG=portals\nOTHER=1\n' >> /etc/environment
+  t task_gnome_defaults
+  ! grep -q '^GTK_USE_PORTAL=' /etc/environment
+  ! grep -q '^GDK_DEBUG=' /etc/environment
+  grep -qx OTHER=1 /etc/environment
 }
 
 # --- Appearance ----------------------------------------------------------------

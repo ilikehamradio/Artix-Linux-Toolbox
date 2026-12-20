@@ -49,6 +49,29 @@ setup() { common_setup; }
   [ "$(cat "$HOME/f")" = mine ]
 }
 
+@test "set_env adds a KEY=VALUE line once, replaces another value, backs up first" {
+  echo 'FOO=old' >> /etc/environment
+  t set_env FOO new
+  t set_env FOO new
+  [ "$(grep -c '^FOO=' /etc/environment)" -eq 1 ]
+  grep -qx 'FOO=new' /etc/environment
+  grep -qx 'FOO=old' /etc/environment.toolbox.bak
+}
+
+@test "unset_env drops a key, or only an exact KEY=VALUE line" {
+  printf 'A=1\nB=x\nC=y\n' >> /etc/environment
+  t unset_env A B=other C=y
+  ! grep -q '^A=' /etc/environment
+  grep -qx 'B=x' /etc/environment
+  ! grep -q '^C=' /etc/environment
+  grep -qx 'A=1' /etc/environment.toolbox.bak
+}
+
+@test "unset_env on a key that isn't set changes nothing" {
+  t unset_env NOPE
+  [ ! -e /etc/environment.toolbox.bak ]
+}
+
 @test "ensure_option adds under [options] once and skips keys already set" {
   printf '[options]\n#Devel\nBottomUp\n' > /etc/paru.conf
   t ensure_option /etc/paru.conf Devel

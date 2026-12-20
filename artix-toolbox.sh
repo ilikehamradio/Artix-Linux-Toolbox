@@ -1189,6 +1189,40 @@ drop_artix_presets() {
   return 0
 }
 
+# Session environment variables go in /etc/environment, never in a login or
+# autostart script: PAM (pam_env) reads it at every login, graphical or not,
+# whatever the shell or login screen. Plain KEY=VALUE lines, nothing expanded,
+# so only fixed values belong here. Takes effect at the next login. The first
+# change backs the file up to /etc/environment.toolbox.bak.
+env_backup() {
+  [[ -f /etc/environment.toolbox.bak || ! -f /etc/environment ]] \
+    || sudo cp /etc/environment /etc/environment.toolbox.bak
+}
+
+# set_env KEY VALUE : set KEY for every session, replacing any other value
+set_env() {
+  local key=$1 line="$1=$2"
+  grep -qxF "$line" /etc/environment 2>/dev/null && return 0
+  env_backup
+  sudo sed -i "/^${key}=/d" /etc/environment 2>/dev/null
+  printf '%s\n' "$line" | sudo tee -a /etc/environment >/dev/null
+  echo "set $line in /etc/environment (takes effect at next login)"
+}
+
+# unset_env KEY|KEY=VALUE... : drop KEY whatever its value, or only that exact line
+unset_env() {
+  local arg pat
+  for arg; do
+    if [[ $arg == *=* ]]; then pat="^$(printf '%s' "$arg" | sed 's/[][\.*^$/]/\\&/g')\$"
+    else pat="^${arg}="; fi
+    grep -q "$pat" /etc/environment 2>/dev/null || continue
+    env_backup
+    sudo sed -i "/$pat/d" /etc/environment
+    echo "removed ${arg%%=*} from /etc/environment (backup: /etc/environment.toolbox.bak)"
+  done
+  return 0
+}
+
 # GTK and Qt theme files any desktop or theming tool left in your home, a
 # fontconfig override (e.g. LXQt's, which forces DPI and hinting) and a Qt
 # platform theme forced on every session. GTK's Files bookmarks are kept.
@@ -1199,11 +1233,7 @@ reset_toolkit_look() {
     ~/.icons/default/index.theme ~/.local/share/icons/default/index.theme \
     ~/.config/qt5ct ~/.config/qt6ct ~/.config/Kvantum \
     ~/.config/fontconfig/fonts.conf
-  if grep -q '^QT_QPA_PLATFORMTHEME=' /etc/environment 2>/dev/null; then
-    [[ -f /etc/environment.toolbox.bak ]] || sudo cp /etc/environment /etc/environment.toolbox.bak
-    sudo sed -i '/^QT_QPA_PLATFORMTHEME=/d' /etc/environment
-    echo "removed QT_QPA_PLATFORMTHEME from /etc/environment (backup: /etc/environment.toolbox.bak)"
-  fi
+  unset_env QT_QPA_PLATFORMTHEME
   return 0
 }
 
@@ -2696,13 +2726,18 @@ EOF
   return 0
 }
 
-task session_fixes general "Desktop fixes: Flatpak GTK_MODULES, X11 session bus address"
+task session_fixes general "Desktop fixes: Flatpak GTK_MODULES"
 task_session_fixes() {
   # Flatpak apps complain about canberra-gtk-module
   command -v flatpak &>/dev/null && flatpak override --user --unset-env=GTK_MODULES
-  # DBUS_SESSION_BUS_ADDRESS set to "disabled:" in X11 sessions
-  grep -q "DBUS_SESSION_BUS_ADDRESS" ~/.xprofile 2>/dev/null \
-    || echo 'export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus' >> ~/.xprofile
+  # Older runs pointed X11 sessions at the session bus from ~/.xprofile. Each
+  # desktop's session bus task (dbus_user_bus) now starts the bus in the login
+  # session and sets the address there, for X11 and Wayland alike, so the line goes.
+  if [[ -f ~/.xprofile ]] && grep -qxF 'export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus' ~/.xprofile; then
+    sed -i '\|^export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$UID/bus$|d' ~/.xprofile
+    [[ -n $(tr -d '[:space:]' < ~/.xprofile) ]] || rm -f ~/.xprofile
+    echo "removed the session bus line from ~/.xprofile"
+  fi
   return 0
 }
 
@@ -3023,12 +3058,11 @@ task_plasma_defaults() {
     text/x-csrc text/x-chdr text/x-python text/x-shellscript application/x-shellscript application/json \
     text/css application/x-yaml application/toml
   # GTK apps (Electron ones too) open Plasma's file picker through the portal
-  # instead of GTK's own. Read at login.
-  put_file ~/.config/plasma-workspace/env/gtk-portal.sh <<'EOF' || true
-# GTK apps use Plasma's file picker (through the portal) instead of GTK's own
-export GTK_USE_PORTAL=1
-export GDK_DEBUG=portals
-EOF
+  # instead of GTK's own: GTK_USE_PORTAL for GTK 3, GDK_DEBUG for newer GTK.
+  # Older runs set these from a Plasma login script; that goes.
+  set_env GTK_USE_PORTAL 1
+  set_env GDK_DEBUG portals
+  rm -f ~/.config/plasma-workspace/env/gtk-portal.sh
   plasma_browser
 }
 
@@ -3412,6 +3446,8 @@ task_gnome_defaults() {
   mime_default org.gnome.Papers.desktop $PDF_TYPES
   mime_default org.gnome.TextEditor.desktop $TEXT_TYPES
   mime_default org.gnome.Nautilus.desktop inode/directory inode/mount-point
+  # The portal file picker setting from Plasma's defaults is Plasma's alone
+  unset_env GTK_USE_PORTAL=1 GDK_DEBUG=portals
   common_defaults
 }
 
