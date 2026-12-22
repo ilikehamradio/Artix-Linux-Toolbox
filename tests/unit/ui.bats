@@ -54,7 +54,7 @@ whiptail() {
   select_defaults general
   answer 1 ""
   t ui_general
-  [ "$(count_selected general)" -eq "$(section_tasks general | wc -l)" ]
+  [ "$(count_selected general)" -eq $(( $(section_tasks general | wc -l) - 1 )) ]
 }
 
 @test "picking a desktop ticks all its tweaks, then the checklist can untick some" {

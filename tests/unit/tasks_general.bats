@@ -320,6 +320,19 @@ setup() { common_setup; }
   not_called "paru"
 }
 
+@test "brave_no_autofill writes one managed policy for every profile, once" {
+  rm -rf /etc/brave
+  t task_brave_no_autofill
+  f=/etc/brave/policies/managed/artix-toolbox-no-autofill.json
+  [ "$(jq -r '[.PasswordManagerEnabled, .AutofillAddressEnabled, .AutofillCreditCardEnabled] | map(tostring) | join(",")' "$f")" = "false,false,false" ]
+  [ "$(stat -c %a "$f")" = 644 ]
+  grep -q "reopen Brave" "$NOTES_FILE"
+  : > "$NOTES_FILE"
+  t task_brave_no_autofill
+  [ ! -s "$NOTES_FILE" ]
+  rm -rf /etc/brave
+}
+
 @test "gaming_limits adds the nofile limit once" {
   t task_gaming_limits
   t task_gaming_limits

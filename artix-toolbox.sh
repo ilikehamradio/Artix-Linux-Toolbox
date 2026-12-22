@@ -2744,6 +2744,34 @@ task_session_fixes() {
 task brave general "Brave Origin browser (AUR)"
 task_brave() { have_pkg brave-origin-bin || aur_install brave-origin-bin; }
 
+# For people who use a separate password manager (Bitwarden and the like):
+# Brave's own "Save password?" bubble and its address, card and password
+# suggestions sit on top of the manager's. A managed policy in /etc/brave
+# covers every profile of every user; settings in brave://settings can't
+# turn them back on while it's there (delete the file to undo).
+BRAVE_AUTOFILL_POLICY=/etc/brave/policies/managed/artix-toolbox-no-autofill.json
+task brave_no_autofill general "Brave: no password saving or autofill suggestions (use Bitwarden etc.)" off
+task_brave_no_autofill() {
+  local want
+  want=$(cat <<'EOF'
+{
+  "PasswordManagerEnabled": false,
+  "PasswordManagerPasskeysEnabled": false,
+  "PasswordLeakDetectionEnabled": false,
+  "PasswordSharingEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "PaymentMethodQueryEnabled": false
+}
+EOF
+)
+  [[ $(cat "$BRAVE_AUTOFILL_POLICY" 2>/dev/null) == "$want" ]] && return 0
+  sudo install -d -m 755 "${BRAVE_AUTOFILL_POLICY%/*}"
+  printf '%s\n' "$want" | sudo tee "$BRAVE_AUTOFILL_POLICY" >/dev/null
+  sudo chmod 644 "$BRAVE_AUTOFILL_POLICY"
+  note "Brave no longer offers to save passwords or fill in addresses and cards, in every profile. Close and reopen Brave for it to take effect. To undo, delete $BRAVE_AUTOFILL_POLICY."
+}
+
 task gaming_limits general "Gaming: raise the open-file limit (nofile 524288)"
 task_gaming_limits() {
   sudo grep -q "^${USER}[[:space:]]\+hard[[:space:]]\+nofile[[:space:]]\+524288$" /etc/security/limits.conf \

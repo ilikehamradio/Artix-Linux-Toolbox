@@ -26,10 +26,10 @@ setup() { common_setup; }
   done
 }
 
-@test "every task is on by default, bar the fallback and the password copy" {
+@test "every task is on by default, bar the fallback, the password copy and Brave without autofill" {
   local id
   for id in "${TASK_IDS[@]}"; do
-    [[ $id == gnome_greeter_greetd || $id == *_secrets ]] && { [ "${TASK_DEFAULT[$id]}" = off ]; continue; }
+    [[ $id == gnome_greeter_greetd || $id == *_secrets || $id == brave_no_autofill ]] && { [ "${TASK_DEFAULT[$id]}" = off ]; continue; }
     [ "${TASK_DEFAULT[$id]}" = on ]
   done
 }
@@ -91,10 +91,11 @@ pos() { local i; for i in "${!TASK_IDS[@]}"; do [[ ${TASK_IDS[$i]} == "$1" ]] &&
   [ "$DESKTOP" = gnome ] && [ "$ASSUME_YES" = 1 ] && [ "$DRY_RUN" = 1 ]
 }
 
-@test "default selection: all general tasks plus the chosen desktop's" {
+@test "default selection: the general tasks that are on, plus the chosen desktop's" {
   DESKTOP=gnome
   select_from_args
-  [ "$(count_selected general)" -eq "$(section_tasks general | wc -l)" ]
+  [ "$(count_selected general)" -eq $(( $(section_tasks general | wc -l) - 1 )) ]
+  [[ -z ${SELECTED[brave_no_autofill]:-} ]]
   # every GNOME task except the ones that are off unless picked (the greetd fallback)
   local id on=0
   for id in $(section_tasks gnome); do [[ ${TASK_DEFAULT[$id]} == on ]] && on=$((on + 1)); done
