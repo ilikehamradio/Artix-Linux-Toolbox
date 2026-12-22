@@ -34,7 +34,8 @@ What each desktop gets, roughly:
 - **KDE Plasma**: SDDM, the everyday KDE apps (no Discover), Gmail and Google
   Calendar notifications (Akonadi, KMail, Merkuro), a shared session bus so
   sound works, a KWallet that opens with your login instead of prompting, and
-  Dolphin, KWin, Print key and lock screen fixes.
+  Dolphin, KWin, Print key and lock screen fixes. Optional (off by default):
+  no middle-click paste, so stray three-finger taps stop pasting old text.
 - **GNOME**: Artix dropped GNOME support at 49, so the session leader and the
   GDM glue come from the
   [gnome-artix](https://github.com/ilikehamradio/gnome-artix-packages) repo,

@@ -1085,3 +1085,10 @@ fake_ego() {
   [ -e "$HOME/.local/share/applications/firefox.desktop" ]
   grep -q firefox "$HOME/.config/mimeapps.list"
 }
+
+@test "plasma_middle_paste turns off primary-selection paste, and is off by default" {
+  [ "${TASK_DEFAULT[plasma_middle_paste]}" = off ]
+  t task_plasma_middle_paste
+  called "kwriteconfig6 --file kwinrc --group Wayland --key EnablePrimarySelection false"
+  called "qdbus6 org.kde.KWin /KWin reconfigure"
+}

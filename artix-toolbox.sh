@@ -2905,6 +2905,16 @@ task_plasma_kwin() {
   return 0
 }
 
+task plasma_middle_paste plasma "No middle-click paste (stray 3-finger taps paste old text)" off
+task_plasma_middle_paste() {
+  # A three-finger touchpad tap is a middle click, which pastes the last text
+  # you highlighted. Same as the middle-click paste switch in System Settings;
+  # Ctrl+C / Ctrl+V are unaffected. Wayland only.
+  kwriteconfig6 --file kwinrc --group Wayland --key EnablePrimarySelection false || return 1
+  qdbus6 org.kde.KWin /KWin reconfigure 2>/dev/null
+  return 0
+}
+
 task plasma_previews plasma "Dolphin: no previews on removable drives (kioworker bug)"
 task_plasma_previews() {
   if command -v kwriteconfig6 &>/dev/null; then
