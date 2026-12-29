@@ -2438,9 +2438,10 @@ EOF
   return 0
 }
 
-task cline_telemetry general "Block Cline telemetry (data.cline.bot) in /etc/hosts" off
+task cline_telemetry general "Block Cline telemetry (data.cline.bot, otel.cline.bot) in /etc/hosts" off
 task_cline_telemetry() {
   ensure_line /etc/hosts "0.0.0.0 data.cline.bot"
+  ensure_line /etc/hosts "0.0.0.0 otel.cline.bot"
 }
 
 task wacom general "Remove the KDE wacomtablet package"

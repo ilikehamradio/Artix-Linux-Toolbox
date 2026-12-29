@@ -24,8 +24,8 @@ Old-school terminal menus (whiptail, or dialog):
   stack on machines that have one, ...), all ticked by default.
   That includes the Haul app store (pacman, AUR, Flatpak, AppImage), which is
   offered whichever desktop you pick.
-  An optional task blocks Cline's PostHog telemetry host (`data.cline.bot`)
-  through `/etc/hosts`.
+  An optional task blocks Cline's PostHog and OpenTelemetry hosts
+  (`data.cline.bot` and `otel.cline.bot`) through `/etc/hosts`.
 - **GNOME extensions**: when GNOME is the desktop, pick which of the popular
   extensions get installed.
 
