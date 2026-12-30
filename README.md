@@ -42,7 +42,8 @@ What each desktop gets, roughly:
   GDM glue come from the
   [gnome-artix](https://github.com/ilikehamradio/gnome-artix-packages) repo,
   which the toolbox adds to pacman. GDM is the login screen (greetd + regreet
-  stays as a fallback task), plus settings panel fixes and extensions.
+  stays as a fallback task) and skips a 3 second wait it otherwise has at boot,
+  plus settings panel fixes and extensions.
 
 Run it as your normal user, not root or with sudo; it asks for your sudo
 password when needed. Every task is safe to run again: what's already done is

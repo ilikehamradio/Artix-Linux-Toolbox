@@ -989,6 +989,8 @@ remove_gnome() {
     # and the key it was trusted with
     sudo pacman-key --list-keys "$GNOME_ARTIX_KEY" &>/dev/null && sudo pacman-key --delete "$GNOME_ARTIX_KEY" &>/dev/null
   fi
+  have_pkg gnome-session-sysvinit ||
+    sudo rm -f /etc/pacman.d/hooks/gdm-greeter-nowait.hook /usr/local/lib/gdm-greeter-nowait
   # The login screen's and remote login's accounts and state
   if ! have_pkg gdm; then
     drop_account gdm gdm gdm-greeter
@@ -2161,6 +2163,42 @@ task_gnome_greeter() {
     return 2
   fi
   dm_at_boot gdm
+}
+
+task gnome_greeter_wait gnome "GDM: login screen appears about 3 seconds sooner at boot"
+# gnome-session-start waits up to 3 seconds for the session user's own dinit to
+# start PipeWire. The account GDM's login screen runs as never gets one, so
+# every boot sat through the whole wait before gnome-shell started. Skip it for
+# the login screen only: it starts PipeWire itself afterwards either way. The
+# file belongs to gnome-session-sysvinit, so a pacman hook redoes the edit when
+# that package is updated. To undo: remove the hook and the script, then
+# reinstall gnome-session-sysvinit.
+task_gnome_greeter_wait() {
+  if [[ ! -f /usr/lib/gnome-session-start ]]; then
+    echo "gnome-session-sysvinit isn't installed; nothing to do"
+    return 1
+  fi
+  put_file --sudo /usr/local/lib/gdm-greeter-nowait 755 <<'EOF' || true
+#!/bin/sh
+# Written by the Artix Linux Toolbox: don't let GDM's login screen wait for a
+# user dinit it never gets. Does nothing if the line is already changed or gone.
+f=/usr/lib/gnome-session-start
+[ -f "$f" ] || exit 0
+sed -i "s/^\( *if \)\(command -v dinitctl .*pgrep -x 'userspawn|turnstiled'\)/\1[ \"\$SESSION_NAME\" != gnome-login ] \&\& \2/" "$f"
+EOF
+  put_file --sudo /etc/pacman.d/hooks/gdm-greeter-nowait.hook <<'EOF' || true
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/gnome-session-start
+
+[Action]
+Description = Skipping the user dinit wait on GDM's login screen...
+When = PostTransaction
+Exec = /usr/local/lib/gdm-greeter-nowait
+EOF
+  sudo /usr/local/lib/gdm-greeter-nowait
 }
 
 task gnome_greeter_greetd gnome "Login screen: greetd + regreet in place of GDM (fallback)" off

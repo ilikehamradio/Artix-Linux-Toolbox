@@ -897,6 +897,32 @@ fake_ego() {
   [ -L /etc/dinit.d/boot.d/sddm ] && [ ! -L /etc/dinit.d/boot.d/gdm ]
 }
 
+@test "gnome_greeter_wait skips the user dinit wait for the login screen only, once, and after updates" {
+  local f=/usr/lib/gnome-session-start orig
+  orig="    if command -v dinitctl >/dev/null 2>&1 && pgrep -x 'userspawn|turnstiled' >/dev/null 2>&1; then"
+  printf '%s\n      :\n    fi\n' "$orig" > "$f"; chmod 755 "$f"
+  t task_gnome_greeter_wait
+  [ "$(head -1 "$f")" = "    if [ \"\$SESSION_NAME\" != gnome-login ] && ${orig#    if }" ]
+  bash -n "$f"
+  [ -x "$f" ]
+  cp "$f" "$BATS_TEST_TMPDIR/once"
+  t task_gnome_greeter_wait
+  cmp "$f" "$BATS_TEST_TMPDIR/once"
+  # an update puts the package's file back; the hook's command redoes the edit
+  printf '%s\n      :\n    fi\n' "$orig" > "$f"
+  "$(sed -n 's/^Exec = //p' /etc/pacman.d/hooks/gdm-greeter-nowait.hook)"
+  cmp "$f" "$BATS_TEST_TMPDIR/once"
+  # and it goes with GNOME
+  t remove_gnome
+  [ ! -e /etc/pacman.d/hooks/gdm-greeter-nowait.hook ] && [ ! -e /usr/local/lib/gdm-greeter-nowait ]
+}
+
+@test "gnome_greeter_wait is skipped without gnome-session-sysvinit" {
+  run task_gnome_greeter_wait
+  [ "$status" -eq 1 ]
+  [ ! -e /etc/pacman.d/hooks/gdm-greeter-nowait.hook ]
+}
+
 @test "gnome_greeter_greetd is off unless picked, and swaps GDM for greetd + regreet" {
   [ "${TASK_DEFAULT[gnome_greeter_greetd]}" = off ]
   installed gdm-dinit
