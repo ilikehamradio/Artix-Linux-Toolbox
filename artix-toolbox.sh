@@ -3190,10 +3190,11 @@ task_cosmic_dock() {
 
 # --- GNOME extensions -----------------------------------------------------
 # Popular extensions offered when GNOME is the target: id|uuid|label|default.
-# Installed from extensions.gnome.org, which serves the build made for the
+# Except for Screenshot Annotator, extensions.gnome.org serves the build for the
 # running GNOME version. An empty uuid is the Extension Manager app (Flathub).
 GNOME_EXTENSIONS=(
   "extension-manager||Extension Manager app: browse, update and set up extensions|on"
+  "screenshot-annotator|screenshot-annotator@ilikehamradio.github.io|GNOME Screenshot Annotator: edit before saving (GitHub)|on"
   "appindicator|appindicatorsupport@rgcjonas.gmail.com|AppIndicator: tray icons (Nextcloud, Steam, Syncthing...)|on"
   "dash-to-dock|dash-to-dock@micxgx.gmail.com|Dash to Dock: the dash as an always-there dock|on"
   "dash-to-panel|dash-to-panel@jderose9.github.com|Dash to Panel: one Windows-style taskbar (not with a dock)|off"
@@ -3237,17 +3238,52 @@ selected_extensions() {
 # Add UUIDs to GNOME's enabled extensions (they load at the next login)
 enable_extensions() {
   local cur u list=() new
-  cur=$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null)
+  cur=$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null) || return 1
   mapfile -t list < <(grep -o "'[^']*'" <<<"$cur" | tr -d "'")
   for u; do [[ " ${list[*]} " == *" $u "* ]] || list+=("$u"); done
   new=$(printf "'%s', " "${list[@]}")
-  gsettings set org.gnome.shell enabled-extensions "[${new%, }]"
+  gsettings set org.gnome.shell enabled-extensions "[${new%, }]" || return 1
   gsettings set org.gnome.shell disable-user-extensions false
+}
+
+# Pin the reviewed GitHub release. Its per-user installer checks metadata,
+# compiles schemas and commits the staged directory in one rename.
+install_annotator() {
+  local uuid=$1 ver=$2 dir=$3 tmp=$4
+  local url=https://github.com/ilikehamradio/gnome-screenshot-annotator/releases/download/v2
+  local digest=4de86a87801724c21cdba7fa827f5b0b96a159b4fce7d7130d387498f9a04f38
+  [[ $ver == 51 ]] || return 1
+  pkg_install python || return 1
+  if [[ -f $dir/$uuid/metadata.json ]]; then
+    jq -e --arg uuid "$uuid" --arg ver "$ver" \
+      '.uuid == $uuid and (."shell-version" | index($ver) != null)' \
+      "$dir/$uuid/metadata.json" >/dev/null || return 1
+    if jq -e '.version >= 2' "$dir/$uuid/metadata.json" >/dev/null; then
+      [[ -s $dir/$uuid/extension.js && -s $dir/$uuid/schemas/gschemas.compiled ]]
+      return
+    fi
+  fi
+  curl -fsSL --max-time 60 -o "$tmp/annotator.zip" "$url/$uuid-shell$ver.zip" &&
+    echo "$digest  $tmp/annotator.zip" | sha256sum -c - &&
+    unzip -q "$tmp/annotator.zip" -d "$tmp/annotator" &&
+    sh "$tmp/annotator/install.sh"
+}
+
+# GNOME also records explicitly disabled extensions. Clear only our UUID.
+enable_annotator() {
+  local uuid=$1 cur item kept=()
+  cur=$(gsettings get org.gnome.shell disabled-extensions) || return 1
+  [[ $cur == *"'$uuid'"* ]] || return 0
+  while read -r item; do
+    [[ $item == "'$uuid'" ]] || kept+=("$item")
+  done < <(grep -o "'[^']*'" <<<"$cur")
+  local IFS=,
+  gsettings set org.gnome.shell disabled-extensions "[${kept[*]}]"
 }
 
 task gnome_extensions gnome "Popular GNOME extensions (you pick which)"
 task_gnome_extensions() {
-  local ids=() id uuid ver dir tmp url enable=() failed=()
+  local ids=() id uuid ver dir tmp url annotator= enable=() failed=()
   mapfile -t ids < <(selected_extensions)
   (( ${#ids[@]} )) || { echo "no extensions picked"; return 0; }
   ver=$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -1)
@@ -3257,6 +3293,16 @@ task_gnome_extensions() {
   tmp=$(mktemp -d)
   for id in "${ids[@]}"; do
     uuid=${EXT_UUID[$id]}
+    if [[ $id == screenshot-annotator ]]; then
+      if install_annotator "$uuid" "$ver" "$dir" "$tmp"; then
+        annotator=$uuid
+        enable+=("$uuid")
+      else
+        echo "warning: could not install GNOME Screenshot Annotator for GNOME $ver" >&2
+        failed+=("GNOME Screenshot Annotator")
+      fi
+      continue
+    fi
     if [[ -z $uuid ]]; then
       pkg_install flatpak
       sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
@@ -3284,10 +3330,20 @@ task_gnome_extensions() {
     rm -f "$tmp/ext.zip"
   done
   rm -rf "$tmp"
-  (( ${#failed[@]} )) && note "Not installed (no build for GNOME $ver yet, or no network): ${failed[*]}. Extension Manager can add them once they're updated."
+  (( ${#failed[@]} )) && note "Not installed (no build for GNOME $ver yet, or no network): ${failed[*]}. Retry the extension task later."
   if (( ${#enable[@]} )); then
-    [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] || { defer "extensions are switched on from a desktop session"; return; }
-    enable_extensions "${enable[@]}"
+    if [[ -n $annotator && -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+      # A private session bus lets dconf persist the selection before first login.
+      local setup
+      setup=$(declare -f enable_annotator enable_extensions)
+      GIO_USE_VFS=local dbus-run-session -- bash -c "$setup
+        "'enable_annotator "$1" && shift && enable_extensions "$@"' \
+        _ "$annotator" "${enable[@]}" || { defer "enable the extensions at your next login"; return; }
+    else
+      [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]] || { defer "extensions are switched on from a desktop session"; return; }
+      if [[ -n $annotator ]]; then enable_annotator "$annotator" || return 1; fi
+      enable_extensions "${enable[@]}" || return 1
+    fi
     note "Your GNOME extensions turn on at your next login. Set them up in Extension Manager (or the Extensions app)."
   fi
   (( ${#failed[@]} == 0 ))
@@ -3711,8 +3767,8 @@ ui_extensions() {
   done
   ui_size
   out=$(ui "GNOME extensions" --separate-output --checklist \
-"Popular extensions to install from extensions.gnome.org (the build for your
-GNOME version). They switch on at your next login. Space toggles, Enter confirms." \
+"Extensions from extensions.gnome.org or GitHub where marked.
+They switch on at your next login. Space toggles, Enter confirms." \
     "$UI_H" "$UI_W" "$UI_L" "${items[@]}") || return 0
   EXT_SELECTED=()
   for id in $(ui_tags "$out"); do EXT_SELECTED[$id]=1; done

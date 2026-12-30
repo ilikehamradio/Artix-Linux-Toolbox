@@ -787,9 +787,9 @@ fake_ego() {
   [ "$status" -eq 1 ] && [[ $output == *"unknown extension 'nope'"* ]]
 }
 
-@test "the default extensions are Extension Manager, AppIndicator and Dash to Dock" {
+@test "default extensions include GNOME Screenshot Annotator" {
   t select_from_args
-  [ "$(selected_extensions | xargs)" = "extension-manager appindicator dash-to-dock" ]
+  [ "$(selected_extensions | xargs)" = "extension-manager screenshot-annotator appindicator dash-to-dock" ]
 }
 
 @test "every extension has a label short enough for the menus, and ids are unique" {
@@ -854,6 +854,18 @@ fake_ego() {
   EXT_SELECTED=([extension-manager]=1)
   t task_gnome_extensions
   called "flatpak install -y --noninteractive flathub com.mattjakeman.ExtensionManager"
+}
+
+@test "gnome_extensions skips an incompatible annotator release" {
+  run install_annotator "${EXT_UUID[screenshot-annotator]}" 50 "$HOME" "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 1 ]
+}
+
+@test "gnome_extensions rejects a damaged annotator download" {
+  curl() { echo broken > "$5"; }
+  run install_annotator "${EXT_UUID[screenshot-annotator]}" 51 "$HOME" "$BATS_TEST_TMPDIR"
+  [ "$status" -ne 0 ]
+  [ ! -d "$BATS_TEST_TMPDIR/annotator" ]
 }
 
 @test "gnome_extensions needs GNOME installed" {
